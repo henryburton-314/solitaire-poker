@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: solitaire-poker
+    runtime: static
+    buildCommand: node --test
+    staticPublishPath: ./public
