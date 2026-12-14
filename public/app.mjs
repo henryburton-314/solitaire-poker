@@ -26,6 +26,8 @@ function cardFace(id, interactive = false) {
     tile.classList.add("deck-card");
     tile.dataset.card = id;
     tile.title = cardLabel(card);
+  } else {
+    tile.setAttribute("role", "img");
   }
   const rank = document.createElement("span");
   rank.className = "card-rank";

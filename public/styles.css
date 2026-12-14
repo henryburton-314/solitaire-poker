@@ -142,4 +142,11 @@ dialog li + li { margin-top: 9px; }
   .suit-cards { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .deck-grid { gap: 10px; }
   .deck-card { height: 44px; }
+  .selection-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #fbf9f1;
+    padding-bottom: 8px;
+  }
 }
