@@ -3,14 +3,20 @@ import { CARDS, SUITS, HAND_NAMES, deal, newGame } from "./game.mjs";
 const byId = (id) => document.getElementById(id);
 const grid = byId("deck-grid");
 const dealButton = byId("deal");
+const newGameButton = byId("new-game");
 const selectAll = byId("select-all");
 const clearSelection = byId("clear-selection");
 const status = byId("table-status");
+const deckStack = byId("deck-stack");
+const playerCards = byId("player-cards");
+const dealerCards = byId("dealer-cards");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let game = newGame();
 let selected = new Set();
 let remaining = new Set(game.deck);
 let stroke = null;
+let dealing = false;
 
 function cardLabel(card) {
   return `${card.rank} of ${card.name}`;
@@ -65,10 +71,11 @@ function renderSelection() {
   byId("selection-count").textContent = `${selected.size} selected`;
   byId("remaining-count").textContent = `${remaining.size} in deck`;
   const finished = Boolean(game.result);
-  selectAll.disabled = finished || selected.size === remaining.size;
-  clearSelection.disabled = finished || selected.size === 0;
-  dealButton.disabled = !finished && selected.size === 0;
-  dealButton.firstChild.textContent = finished ? "Play again " : "Deal ";
+  selectAll.disabled = dealing || finished || selected.size === remaining.size;
+  clearSelection.disabled = dealing || finished || selected.size === 0;
+  newGameButton.disabled = dealing;
+  dealButton.disabled = dealing || (!finished && selected.size === 0);
+  dealButton.firstChild.textContent = dealing ? "Dealing… " : finished ? "Play again " : "Deal ";
 }
 
 function placeholder() {
@@ -79,15 +86,24 @@ function placeholder() {
   return slot;
 }
 
+function renderTile(id, owner) {
+  const tile = tiles[id];
+  tile.classList.toggle("drawn", !remaining.has(id));
+  tile.disabled = !remaining.has(id) || Boolean(game.result);
+  tile.title = cardLabel(CARDS[id]) + (remaining.has(id) ? "" : ` · ${owner}`);
+}
+
+function renderCounts(player, dealer) {
+  byId("deck-count").textContent = `Deck · ${remaining.size}`;
+  deckStack.classList.toggle("empty", !remaining.size);
+  byId("player-count").textContent = `${player} / 5`;
+  byId("dealer-count").textContent = `${dealer} card${dealer === 1 ? "" : "s"}`;
+}
+
 function renderGame() {
   remaining = new Set(game.deck);
   selected = new Set([...selected].filter((id) => remaining.has(id)));
-  tiles.forEach((tile, id) => {
-    tile.classList.toggle("drawn", !remaining.has(id));
-    tile.disabled = !remaining.has(id) || Boolean(game.result);
-    const owner = game.player.includes(id) ? "Your hand" : "Dealer";
-    tile.title = cardLabel(CARDS[id]) + (remaining.has(id) ? "" : ` · ${owner}`);
-  });
+  tiles.forEach((_, id) => renderTile(id, game.player.includes(id) ? "Your hand" : "Dealer"));
 
   const stage = game.player.length + 1;
   byId("stage-label").textContent = game.result ? "Game complete" : `Stage ${stage} of 5`;
@@ -100,12 +116,11 @@ function renderGame() {
 
   const player = game.player.map((id) => cardFace(id));
   while (player.length < 5) player.push(placeholder());
-  byId("player-cards").replaceChildren(...player);
-  byId("dealer-cards").replaceChildren(...(game.dealer.length
+  playerCards.replaceChildren(...player);
+  dealerCards.replaceChildren(...(game.dealer.length
     ? game.dealer.map((id) => cardFace(id))
     : [placeholder()]));
-  byId("player-count").textContent = `${game.player.length} / 5`;
-  byId("dealer-count").textContent = `${game.dealer.length} card${game.dealer.length === 1 ? "" : "s"}`;
+  renderCounts(game.player.length, game.dealer.length);
   renderStatus();
   renderSelection();
 }
@@ -136,7 +151,7 @@ function setCard(id, pick) {
 
 function liveTile(target) {
   const tile = target?.closest(".deck-card");
-  return tile && grid.contains(tile) && !tile.disabled ? tile : null;
+  return !dealing && tile && grid.contains(tile) && !tile.disabled ? tile : null;
 }
 
 // Follow the stroke between pointer events so a quick drag still reaches each crossed tile.
@@ -205,10 +220,95 @@ function reset() {
 }
 byId("new-game").addEventListener("click", reset);
 byId("open-rules").addEventListener("click", () => byId("rules").showModal());
-dealButton.addEventListener("click", () => {
+
+async function flyCard(face, duration) {
+  const origin = deckStack.getBoundingClientRect();
+  const target = face.getBoundingClientRect();
+  const x = target.left + target.width / 2 - origin.left - origin.width / 2;
+  const y = target.top + target.height / 2 - origin.top - origin.height / 2;
+  const flight = document.createElement("div");
+  flight.className = "flying-card";
+  flight.setAttribute("aria-hidden", "true");
+  Object.assign(flight.style, {
+    left: `${origin.left}px`, top: `${origin.top}px`,
+    width: `${origin.width}px`, height: `${origin.height}px`,
+  });
+  const flip = document.createElement("div");
+  const back = deckStack.cloneNode(true);
+  back.removeAttribute("id");
+  back.className = "card-back";
+  const front = face.cloneNode(true);
+  front.style.visibility = "";
+  flip.append(back, front);
+  flight.append(flip);
+  document.body.append(flight);
+  try {
+    flip.animate([
+      { transform: "rotateY(0deg)" },
+      { transform: "rotateY(180deg)", offset: 0.72 },
+      { transform: "rotateY(180deg)" },
+    ], { duration, fill: "forwards" });
+    await flight.animate([
+      { transform: "translate(0, 0) scale(1)" },
+      { transform: `translate(${x * 0.52}px, ${y * 0.52 - 18}px) scale(1.08)`, offset: 0.52 },
+      { transform: `translate(${x}px, ${y}px) scale(${target.width / origin.width}, ${target.height / origin.height})` },
+    ], { duration, easing: "ease-out", fill: "forwards" }).finished;
+  } finally {
+    flight.remove();
+    face.style.visibility = "";
+  }
+}
+
+async function animateDeal(next) {
+  const table = deckStack.closest(".table");
+  table.scrollIntoView({ block: "nearest" });
+  const drawn = game.deck.slice(0, game.deck.length - next.deck.length);
+  let player = game.player.length;
+  let dealer = game.dealer.length;
+  status.classList.remove("won");
+  status.textContent = "Dealing cards…";
+  for (const [index, id] of drawn.entries()) {
+    const yours = index === next.lastDraw.passed;
+    const hand = yours ? playerCards : dealerCards;
+    const face = cardFace(id);
+    face.style.visibility = "hidden";
+    const slot = hand.querySelector(".empty-card");
+    if (slot) slot.replaceWith(face);
+    else hand.append(face);
+    if (!yours) hand.scrollLeft = hand.scrollWidth;
+    await flyCard(face, yours ? 430 : Math.min(300, 3600 / drawn.length));
+    if (yours) player++;
+    else dealer++;
+    remaining.delete(id);
+    selected.delete(id);
+    tiles[id].setAttribute("aria-pressed", false);
+    renderTile(id, yours ? "Your hand" : "Dealer");
+    renderCounts(player, dealer);
+  }
+}
+
+dealButton.addEventListener("click", async () => {
+  if (dealing || dealButton.disabled) return;
   if (game.result) return reset();
-  game = deal(game, selected);
+  const next = deal(game, selected);
+  if (!reducedMotion.matches && typeof deckStack.animate === "function") {
+    dealing = true;
+    grid.inert = true;
+    renderSelection();
+    try {
+      await animateDeal(next);
+    } catch (error) {
+      // Finish the deal even if the browser interrupts an animation.
+      console.warn("Card animation interrupted", error);
+    } finally {
+      dealing = false;
+      grid.inert = false;
+    }
+  }
+  const dealerScroll = dealerCards.scrollLeft;
+  game = next;
   renderGame();
+  dealerCards.scrollLeft = dealerScroll;
 });
 
 renderGame();

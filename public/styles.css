@@ -50,9 +50,10 @@ h1 { font: 700 clamp(37px, 5vw, 65px)/1.05 Georgia, serif; letter-spacing: -.045
   box-shadow: 0 3px 10px #20342613, inset 0 0 0 5px #ffffff08;
   margin-bottom: 19px;
 }
-.table-hands { display: grid; grid-template-columns: 1fr 1fr; padding: 17px 22px 15px; }
-.hand { min-width: 0; padding-right: 18px; }
-.hand.dealer { border-left: 1px solid #d2dfcb38; padding: 0 0 0 20px; }
+.table-hands { display: grid; grid-template: "player deck dealer" auto / minmax(0, 1fr) 92px minmax(0, 1fr); gap: 18px; align-items: center; padding: 17px 22px 15px; }
+.hand { min-width: 0; }
+.hand.player { grid-area: player; }
+.hand.dealer { grid-area: dealer; }
 .hand-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 9px; gap: 5px; }
 .hand h2 { font: 700 20px Georgia, serif; }
 .hand-count { font-size: 12px; color: #d7e0d1; white-space: nowrap; }
@@ -72,6 +73,32 @@ h1 { font: 700 clamp(37px, 5vw, 65px)/1.05 Georgia, serif; letter-spacing: -.045
 .card-rank { font: bold 17px/1 Georgia, serif; }
 .card-suit { font-size: 17px; }
 .empty-card { border: 1px dashed #bdd2be6e; background: #ffffff08; color: #ccdbca90; font-size: 21px; }
+.deck-pile { grid-area: deck; display: grid; justify-items: center; gap: 7px; }
+.card-back {
+  display: grid;
+  place-items: center;
+  border: 2px solid #e4d3a8;
+  border-radius: 7px;
+  background: repeating-linear-gradient(135deg, #285542 0 3px, #31624e 3px 6px);
+  color: #f4d599;
+}
+.card-back span {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid #e4d3a8;
+  border-radius: 50%;
+  background: #204737;
+  font: 16px Georgia, serif;
+}
+.deck-stack { width: 50px; height: 63px; box-shadow: 2px 2px 0 #937d50, 4px 4px 0 #e0d1ae, 6px 6px 0 #8c794d; }
+.deck-stack.empty { opacity: .4; box-shadow: none; background: transparent; border-style: dashed; }
+.deck-count { font-size: 12px; color: #d7e0d1; white-space: nowrap; }
+.flying-card { position: fixed; z-index: 4; pointer-events: none; perspective: 650px; }
+.flying-card > div { position: absolute; inset: 0; transform-style: preserve-3d; }
+.flying-card .card-back, .flying-card .card-face { position: absolute; inset: 0; backface-visibility: hidden; }
+.flying-card .card-face { transform: rotateY(180deg); box-shadow: 0 3px 8px #13291c38; }
 .table-status { min-height: 37px; border-top: 1px solid #d5dfcf26; padding: 8px 22px; color: #e3eadc; font-size: 13px; }
 .table-status strong { margin-right: 12px; color: #fff9eb; }
 .table-status.won strong { color: #f2d486; }
@@ -108,10 +135,8 @@ dialog li + li { margin-top: 9px; }
 
 @media (max-width: 740px) {
   .frame { width: calc(100% - 32px); }
-  .table-hands { padding-inline: 16px; }
+  .table-hands { gap: 12px; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); padding-inline: 16px; }
   .table-status { padding-inline: 16px; }
-  .hand, .hand.dealer { padding-right: 8px; }
-  .hand.dealer { padding-left: 12px; }
   .selection { padding-inline: 13px; }
   .suit-cards { gap: 4px; }
   .card-rank, .card-suit { font-size: 15px; }
@@ -129,12 +154,13 @@ dialog li + li { margin-top: 9px; }
   .page-heading p { font-size: 13px; }
   .stage-display { padding-top: 6px; font-size: 12px; }
   #stage-pips span { width: 9px; }
-  .table-hands { grid-template-columns: 1fr; gap: 9px; padding-block: 12px; }
-  .hand, .hand.dealer { padding: 0; }
-  .hand.dealer { border-left: 0; border-top: 1px solid #d2dfcb38; padding-top: 9px; }
+  .table-hands { grid-template: "deck player" auto "deck dealer" auto / 54px minmax(0, 1fr); gap: 9px 12px; padding: 12px; }
+  .hand.dealer { border-top: 1px solid #d2dfcb38; padding-top: 9px; }
   .hand h2 { font-size: 17px; }
   .hand-heading { margin-bottom: 5px; }
   .hand-cards .card-face, .empty-card { width: 34px; height: 43px; }
+  .hand-cards { gap: 4px; }
+  .deck-stack { width: 42px; height: 54px; }
   .selection-heading { align-items: start; flex-direction: column; gap: 7px; }
   .selection-tools .button { font-size: 13px; padding-block: 6px; }
   .suit-row { grid-template-columns: 15px minmax(0, 1fr); }

@@ -37,12 +37,16 @@
 
     <section class="table" aria-label="Poker table">
       <div class="table-hands">
-        <div class="hand">
+        <div class="hand player">
           <div class="hand-heading">
             <h2>Your hand</h2>
             <span id="player-count" class="hand-count"></span>
           </div>
           <div id="player-cards" class="hand-cards"></div>
+        </div>
+        <div class="deck-pile">
+          <div id="deck-stack" class="card-back deck-stack" aria-hidden="true"><span>♠</span></div>
+          <span id="deck-count" class="deck-count"></span>
         </div>
         <div class="hand dealer">
           <div class="hand-heading">
