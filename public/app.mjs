@@ -17,6 +17,8 @@ let selected = new Set();
 let remaining = new Set(game.deck);
 let stroke = null;
 let dealing = false;
+let skipAnimation = false;
+let currentAnimation = null;
 
 function cardLabel(card) {
   return `${card.rank} of ${card.name}`;
@@ -74,8 +76,8 @@ function renderSelection() {
   selectAll.disabled = dealing || finished || selected.size === remaining.size;
   clearSelection.disabled = dealing || finished || selected.size === 0;
   newGameButton.disabled = dealing;
-  dealButton.disabled = dealing || (!finished && selected.size === 0);
-  dealButton.firstChild.textContent = dealing ? "Dealing… " : finished ? "Play again " : "Deal ";
+  dealButton.disabled = !dealing && !finished && selected.size === 0;
+  dealButton.firstChild.textContent = dealing ? "Skip animation " : finished ? "Play again " : "Deal ";
 }
 
 function placeholder() {
@@ -221,18 +223,10 @@ function reset() {
 byId("new-game").addEventListener("click", reset);
 byId("open-rules").addEventListener("click", () => byId("rules").showModal());
 
-async function flyCard(face, duration) {
-  const origin = deckStack.getBoundingClientRect();
-  const target = face.getBoundingClientRect();
-  const x = target.left + target.width / 2 - origin.left - origin.width / 2;
-  const y = target.top + target.height / 2 - origin.top - origin.height / 2;
+async function revealAndMoveCard(face, travelTime) {
   const flight = document.createElement("div");
-  flight.className = "flying-card";
+  flight.className = "flying-card on-deck";
   flight.setAttribute("aria-hidden", "true");
-  Object.assign(flight.style, {
-    left: `${origin.left}px`, top: `${origin.top}px`,
-    width: `${origin.width}px`, height: `${origin.height}px`,
-  });
   const flip = document.createElement("div");
   const back = deckStack.cloneNode(true);
   back.removeAttribute("id");
@@ -241,19 +235,36 @@ async function flyCard(face, duration) {
   front.style.visibility = "";
   flip.append(back, front);
   flight.append(flip);
-  document.body.append(flight);
+  deckStack.append(flight);
   try {
-    flip.animate([
-      { transform: "rotateY(0deg)" },
-      { transform: "rotateY(180deg)", offset: 0.72 },
+    const flipTime = 220;
+    const revealTime = flipTime + 1000;
+    currentAnimation = flip.animate([
+      { transform: "rotateY(0deg)", easing: "ease-in-out" },
+      { transform: "rotateY(180deg)", offset: flipTime / revealTime },
       { transform: "rotateY(180deg)" },
-    ], { duration, fill: "forwards" });
-    await flight.animate([
+    ], { duration: revealTime, fill: "forwards" });
+    await currentAnimation.finished;
+    if (skipAnimation) return;
+
+    const origin = flight.getBoundingClientRect();
+    const target = face.getBoundingClientRect();
+    const x = target.left + target.width / 2 - origin.left - origin.width / 2;
+    const y = target.top + target.height / 2 - origin.top - origin.height / 2;
+    Object.assign(flight.style, {
+      left: `${origin.left}px`, top: `${origin.top}px`,
+      width: `${origin.width}px`, height: `${origin.height}px`,
+    });
+    flight.classList.remove("on-deck");
+    document.body.append(flight);
+    currentAnimation = flight.animate([
       { transform: "translate(0, 0) scale(1)" },
       { transform: `translate(${x * 0.52}px, ${y * 0.52 - 18}px) scale(1.08)`, offset: 0.52 },
       { transform: `translate(${x}px, ${y}px) scale(${target.width / origin.width}, ${target.height / origin.height})` },
-    ], { duration, easing: "ease-out", fill: "forwards" }).finished;
+    ], { duration: travelTime * 1.25, easing: "ease-out", fill: "forwards" });
+    await currentAnimation.finished;
   } finally {
+    currentAnimation = null;
     flight.remove();
     face.style.visibility = "";
   }
@@ -276,7 +287,8 @@ async function animateDeal(next) {
     if (slot) slot.replaceWith(face);
     else hand.append(face);
     if (!yours) hand.scrollLeft = hand.scrollWidth;
-    await flyCard(face, yours ? 430 : Math.min(300, 3600 / drawn.length));
+    await revealAndMoveCard(face, yours ? 430 : Math.min(300, 3600 / drawn.length));
+    if (skipAnimation) break;
     if (yours) player++;
     else dealer++;
     remaining.delete(id);
@@ -288,7 +300,12 @@ async function animateDeal(next) {
 }
 
 dealButton.addEventListener("click", async () => {
-  if (dealing || dealButton.disabled) return;
+  if (dealing) {
+    skipAnimation = true;
+    currentAnimation?.finish();
+    return;
+  }
+  if (dealButton.disabled) return;
   if (game.result) return reset();
   const next = deal(game, selected);
   if (!reducedMotion.matches && typeof deckStack.animate === "function") {
@@ -302,6 +319,7 @@ dealButton.addEventListener("click", async () => {
       console.warn("Card animation interrupted", error);
     } finally {
       dealing = false;
+      skipAnimation = false;
       grid.inert = false;
     }
   }
